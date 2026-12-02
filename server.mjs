@@ -38,7 +38,8 @@ export function createRelay({upstreamOrigin,publicOrigin,allowInsecureLoopback=f
     if(target.pathname==='/api/local'||target.pathname.startsWith('/api/local/'))return error(res,403,'仅限主机本地操作');
     if(req.headers.origin&&req.headers.origin!==site.origin)return error(res,403,'来源不被允许');
     if(req.method==='POST'&&req.headers.origin!==site.origin)return error(res,403,'缺少同源验证');
-    const bodyLimit=req.method==='POST'&&/^\/api\/threads\/[^/]+\/turn$/.test(target.pathname)?Math.max(maxBodyBytes,23000000):maxBodyBytes;
+    const projectUpload=req.method==='POST'&&/^\/api\/archives\/(stm32|f28335|web)\/replace$/.test(target.pathname);
+    const bodyLimit=projectUpload?512*1024*1024:req.method==='POST'&&/^\/api\/threads\/[^/]+\/turn$/.test(target.pathname)?Math.max(maxBodyBytes,23000000):maxBodyBytes;
     if(Number(req.headers['content-length']||0)>bodyLimit)return error(res,413,'请求过大');
     const headers={};for(const name of REQUEST_HEADERS)if(req.headers[name]!==undefined)headers[name]=req.headers[name];
     const remote=target.pathname==='/remote'||target.pathname.startsWith('/remote/');
@@ -67,7 +68,7 @@ export function createRelay({upstreamOrigin,publicOrigin,allowInsecureLoopback=f
       res.writeHead(incoming.statusCode||502,responseHeaders);res.flushHeaders();
       incoming.on('error',()=>res.destroy());incoming.pipe(res);
     });
-    out.setTimeout(idleTimeout,()=>out.destroy(new Error('upstream idle timeout')));
+    out.setTimeout(projectUpload?Math.max(idleTimeout,180000):idleTimeout,()=>out.destroy(new Error('upstream idle timeout')));
     out.on('error',()=>error(res,502,'本机工作台暂不可达，请确认家中电脑和隧道已启动'));
     let size=0;const limiter=new Transform({transform(chunk,encoding,callback){size+=chunk.length;if(size>bodyLimit){callback(Object.assign(Error('body too large'),{status:413}));return;}callback(null,chunk);}});
     limiter.on('error',()=>{error(res,413,'请求过大');out.destroy();});req.on('error',()=>out.destroy());
